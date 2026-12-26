@@ -1,0 +1,25 @@
+[package]
+name = "skydive-hook"
+version = "0.2.0"
+edition = "2021"
+description = "Driverless WS2_32 IAT hook DLL for Codex Skydive (Fake-IP DNS + SOCKS5 TCP/UDP)"
+
+[lib]
+name = "skydive_hook"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+parking_lot = "0.12"
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Networking_WinSock",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_IO",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_Registry",
+    "Win32_System_SystemServices",
+    "Win32_System_Threading",
+] }

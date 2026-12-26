@@ -1,0 +1,6 @@
+/target
+*.log
+skydive-proxy.override.txt
+/third_party/windivert/*.zip
+/third_party/windivert/WinDivert-2.2.2-A/x86/
+/third_party/windivert/WinDivert-2.2.2-A/x64/*.exe
