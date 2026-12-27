@@ -2,10 +2,11 @@
 setlocal
 cd /d "%~dp0"
 
-set "EXE=%~dp0target\release\skydive-proxy.exe"
+set "EXE=%~dp0skydive-proxy.exe"
+if not exist "%EXE%" set "EXE=%~dp0target\release\skydive-proxy.exe"
 if not exist "%EXE%" (
-    echo [ERROR] Not found: %EXE%
-    echo Please build first: cargo build --release
+    echo [ERROR] Not found: skydive-proxy.exe
+    echo Please build first: cargo build --release --workspace
     pause
     exit /b 1
 )

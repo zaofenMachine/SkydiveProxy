@@ -1,0 +1,83 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust stable (MSVC)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Run unit tests
+        shell: pwsh
+        run: |
+          $env:PATH = "$PWD\third_party\windivert\WinDivert-2.2.2-A\x64;$env:PATH"
+          cargo test --workspace
+
+      - name: Build release binaries
+        shell: pwsh
+        run: |
+          cargo build --release --workspace
+
+      - name: Package release archive
+        shell: pwsh
+        run: |
+          $tag = if ($env:GITHUB_REF_TYPE -eq "tag") { $env:GITHUB_REF_NAME } else { "v0.2.0" }
+          $pkgName = "SkydiveProxy-$tag-win64"
+          $stage = Join-Path $PWD "dist\$pkgName"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+
+          Copy-Item "target\release\skydive-proxy.exe" $stage
+          Copy-Item "target\release\skydive_hook.dll" $stage
+          Copy-Item "third_party\windivert\WinDivert-2.2.2-A\x64\WinDivert.dll" $stage
+          Copy-Item "third_party\windivert\WinDivert-2.2.2-A\x64\WinDivert64.sys" $stage
+          Copy-Item "run-admin.cmd" $stage
+          Copy-Item "README.md" $stage
+          Copy-Item "third_party\windivert\WinDivert-2.2.2-A\LICENSE" (Join-Path $stage "LICENSE-WinDivert.txt")
+
+          $zipPath = Join-Path $PWD "dist\$pkgName.zip"
+          Compress-Archive -Path "$stage\*" -DestinationPath $zipPath -Force
+
+          $hash = (Get-FileHash $zipPath -Algorithm SHA256).Hash
+          "$hash  $pkgName.zip" | Out-File -Encoding ascii (Join-Path $PWD "dist\$pkgName.zip.sha256")
+
+          "TAG=$tag" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "ZIP_PATH=$zipPath" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "SHA_PATH=$(Join-Path $PWD "dist\$pkgName.zip.sha256")" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Publish GitHub Release
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $notes = @'
+          ## SkydiveProxy __TAG__ (Windows x64)
+
+          针对 Windows 版 OpenAI Codex `Skydive.exe` 的单进程透明代理与 Windows 10 兼容修复工具（**无需开启 TUN，默认无内核驱动，与雷神加速器 100% 共存**）。
+
+          ### 主要特性
+          - **默认无驱动 IAT Hook 模式 (`--mode hook`)**：不加载内核驱动，不创建 TUN 虚拟网卡，不影响本机其他程序或游戏加速器。
+          - **Windows 10 WinHTTP 兼容修复**：自动兼容 Codex `26.1218+` 在 Windows 10 上调用 Win11 专属选项 `WINHTTP_OPTION_DISABLE_GLOBAL_POOLING (195)` 报 `12009` 的 Bug。
+          - **WebRTC UDP 转发**：通过本地系统代理混合端口（如 Clash Verge `127.0.0.1:7897`）的 SOCKS5 `UDP ASSOCIATE` 转发 `SkydiveRTC.dll` 流量。
+          - **进程内 Fake-IP 反 DNS 污染**：绕过本地 DNS 污染，按真实域名分流。
+
+          ### 快速使用
+          1. 解压压缩包到任意目录（确保代理软件已开启系统代理及节点 `udp: true`）。
+          2. 双击 `run-admin.cmd` 并同意 UAC 管理员提权。
+          3. 打开或重启 Codex Skydive 即可正常连接。
+          '@.Replace('__TAG__', $env:TAG)
+          $notesFile = Join-Path $PWD "dist\release-notes.md"
+          Set-Content -Path $notesFile -Value $notes -Encoding utf8
+          gh release create $env:TAG $env:ZIP_PATH $env:SHA_PATH --title "SkydiveProxy $env:TAG" --notes-file $notesFile
